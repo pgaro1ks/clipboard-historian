@@ -4,48 +4,75 @@
 #include <string>
 #include <functional>
 #include <atomic>
+#include <thread>
+#include <chrono>
 
 namespace clipboard_historian {
 
 /**
  * @brief Monitors system clipboard for changes
  * 
- * Uses xclip on Linux to poll clipboard contents and
- * triggers callback when content changes.
+ * This class provides functionality to watch the system clipboard
+ * and notify when content changes occur.
  */
 class ClipboardMonitor {
 public:
-    using ChangeCallback = std::function<void(const std::string&)>;
+    using ClipboardCallback = std::function<void(const std::string&)>;
 
     ClipboardMonitor();
     ~ClipboardMonitor();
 
-    /**
-     * @brief Start monitoring clipboard changes
-     * @param callback Function to call when clipboard content changes
-     * @param poll_interval_ms Polling interval in milliseconds
-     */
-    void start(ChangeCallback callback, int poll_interval_ms = 500);
+    // Non-copyable
+    ClipboardMonitor(const ClipboardMonitor&) = delete;
+    ClipboardMonitor& operator=(const ClipboardMonitor&) = delete;
+
+    // Movable
+    ClipboardMonitor(ClipboardMonitor&&) noexcept = default;
+    ClipboardMonitor& operator=(ClipboardMonitor&&) noexcept = default;
 
     /**
-     * @brief Stop monitoring
+     * @brief Start monitoring the clipboard
+     * @param callback Function to call when clipboard content changes
+     */
+    void start(ClipboardCallback callback);
+
+    /**
+     * @brief Stop monitoring the clipboard
      */
     void stop();
 
     /**
-     * @brief Get current clipboard content
-     * @return Current clipboard text content
+     * @brief Check if the monitor is currently running
+     * @return true if monitoring is active
      */
-    static std::string get_clipboard_content();
+    [[nodiscard]] bool isRunning() const noexcept;
 
     /**
-     * @brief Check if monitor is running
+     * @brief Get the current clipboard content
+     * @return Current clipboard text content
      */
-    bool is_running() const { return running_; }
+    [[nodiscard]] static std::string getClipboardContent();
+
+    /**
+     * @brief Set the polling interval for clipboard checks
+     * @param interval Time between clipboard checks
+     */
+    void setPollingInterval(std::chrono::milliseconds interval) noexcept;
+
+    /**
+     * @brief Get the current polling interval
+     * @return Current polling interval
+     */
+    [[nodiscard]] std::chrono::milliseconds getPollingInterval() const noexcept;
 
 private:
-    std::atomic<bool> running_;
-    std::string last_content_;
+    void monitorLoop();
+
+    std::atomic<bool> running_{false};
+    std::thread monitorThread_;
+    ClipboardCallback callback_;
+    std::string lastContent_;
+    std::chrono::milliseconds pollingInterval_{500};
 };
 
 } // namespace clipboard_historian

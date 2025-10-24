@@ -2,98 +2,116 @@
 #define UTILS_HPP
 
 #include <string>
-#include <chrono>
-#include <iomanip>
-#include <sstream>
+#include <string_view>
+#include <algorithm>
+#include <cctype>
 
 namespace clipboard_historian {
 namespace utils {
 
 /**
- * @brief Get current timestamp as formatted string
- * @param format strftime format string (default: "%Y-%m-%d %H:%M:%S")
- * @return Formatted timestamp string
+ * @brief Trim whitespace from both ends of a string
+ * @param str The string to trim
+ * @return Trimmed string
  */
-inline std::string getCurrentTimestamp(const std::string& format = "%Y-%m-%d %H:%M:%S") {
-    auto now = std::chrono::system_clock::now();
-    auto time_t_now = std::chrono::system_clock::to_time_t(now);
-    std::tm tm_now{};
+[[nodiscard]] inline std::string trim(std::string_view str) {
+    const auto start = std::find_if_not(str.begin(), str.end(), 
+        [](unsigned char ch) { return std::isspace(ch); });
+    const auto end = std::find_if_not(str.rbegin(), str.rend(),
+        [](unsigned char ch) { return std::isspace(ch); }).base();
     
-#ifdef _WIN32
-    localtime_s(&tm_now, &time_t_now);
-#else
-    localtime_r(&time_t_now, &tm_now);
-#endif
-    
-    std::ostringstream oss;
-    oss << std::put_time(&tm_now, format.c_str());
-    return oss.str();
+    return (start < end) ? std::string(start, end) : std::string{};
 }
 
 /**
- * @brief Get timestamp in ISO 8601 format for database storage
- * @return ISO 8601 formatted timestamp
+ * @brief Convert a string to lowercase
+ * @param str The string to convert
+ * @return Lowercase string
  */
-inline std::string getISOTimestamp() {
-    return getCurrentTimestamp("%Y-%m-%dT%H:%M:%S");
-}
-
-/**
- * @brief Escape special characters for safe database storage
- * @param input Raw string input
- * @return Escaped string safe for storage
- */
-inline std::string escapeForStorage(const std::string& input) {
+[[nodiscard]] inline std::string toLower(std::string_view str) {
     std::string result;
-    result.reserve(input.size() * 1.1);
+    result.reserve(str.size());
+    std::transform(str.begin(), str.end(), std::back_inserter(result),
+        [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return result;
+}
+
+/**
+ * @brief Check if a string contains another string (case-insensitive)
+ * @param haystack The string to search in
+ * @param needle The string to search for
+ * @return true if needle is found in haystack
+ */
+[[nodiscard]] inline bool containsIgnoreCase(
+    std::string_view haystack,
+    std::string_view needle
+) {
+    if (needle.empty()) {
+        return true;
+    }
+    if (haystack.size() < needle.size()) {
+        return false;
+    }
     
-    for (char c : input) {
-        switch (c) {
+    const std::string lowerHaystack = toLower(haystack);
+    const std::string lowerNeedle = toLower(needle);
+    
+    return lowerHaystack.find(lowerNeedle) != std::string::npos;
+}
+
+/**
+ * @brief Escape special characters for display
+ * @param str The string to escape
+ * @return Escaped string
+ */
+[[nodiscard]] inline std::string escapeForDisplay(std::string_view str) {
+    std::string result;
+    result.reserve(str.size() + str.size() / 4);
+    
+    for (const char ch : str) {
+        switch (ch) {
             case '\n': result += "\\n"; break;
             case '\r': result += "\\r"; break;
             case '\t': result += "\\t"; break;
             case '\\': result += "\\\\"; break;
-            default: result += c; break;
+            default:   result += ch; break;
         }
     }
-    return result;
-}
-
-/**
- * @brief Unescape characters from database storage format
- * @param input Escaped string from storage
- * @return Original unescaped string
- */
-inline std::string unescapeFromStorage(const std::string& input) {
-    std::string result;
-    result.reserve(input.size());
     
-    for (size_t i = 0; i < input.size(); ++i) {
-        if (input[i] == '\\' && i + 1 < input.size()) {
-            switch (input[i + 1]) {
-                case 'n': result += '\n'; ++i; break;
-                case 'r': result += '\r'; ++i; break;
-                case 't': result += '\t'; ++i; break;
-                case '\\': result += '\\'; ++i; break;
-                default: result += input[i]; break;
-            }
-        } else {
-            result += input[i];
-        }
-    }
     return result;
 }
 
 /**
- * @brief Trim whitespace from both ends of a string
- * @param str Input string
- * @return Trimmed string
+ * @brief Truncate a string to a maximum length
+ * @param str The string to truncate
+ * @param maxLength Maximum length
+ * @param suffix Suffix to append if truncated (default: "...")
+ * @return Truncated string
  */
-inline std::string trim(const std::string& str) {
-    const auto start = str.find_first_not_of(" \t\n\r");
-    if (start == std::string::npos) return "";
-    const auto end = str.find_last_not_of(" \t\n\r");
-    return str.substr(start, end - start + 1);
+[[nodiscard]] inline std::string truncate(
+    std::string_view str,
+    std::size_t maxLength,
+    std::string_view suffix = "..."
+) {
+    if (str.size() <= maxLength) {
+        return std::string(str);
+    }
+    
+    const std::size_t truncatedLength = (maxLength > suffix.size()) 
+        ? maxLength - suffix.size() 
+        : 0;
+    
+    return std::string(str.substr(0, truncatedLength)) + std::string(suffix);
+}
+
+/**
+ * @brief Check if a string is empty or contains only whitespace
+ * @param str The string to check
+ * @return true if string is blank
+ */
+[[nodiscard]] inline bool isBlank(std::string_view str) noexcept {
+    return std::all_of(str.begin(), str.end(),
+        [](unsigned char ch) { return std::isspace(ch); });
 }
 
 } // namespace utils

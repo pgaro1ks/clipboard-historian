@@ -3,7 +3,8 @@
 
 #include <string>
 #include <vector>
-#include <ctime>
+#include <fstream>
+#include <mutex>
 #include <optional>
 
 namespace clipboard_historian {
@@ -11,74 +12,99 @@ namespace clipboard_historian {
 /**
  * @brief Represents a single clipboard history entry
  */
-struct HistoryEntry {
-    int id;
-    std::time_t timestamp;
+struct ClipboardEntry {
+    std::string timestamp;
     std::string content;
+    std::size_t id;
 
-    std::string format_timestamp() const;
+    [[nodiscard]] bool operator==(const ClipboardEntry& other) const noexcept {
+        return id == other.id;
+    }
 };
 
 /**
- * @brief Simple text-based database for clipboard history
+ * @brief Manages persistent storage of clipboard history
  * 
- * Stores entries in a human-readable format with timestamps
- * and provides search functionality.
+ * Provides functionality to store, search, and retrieve
+ * clipboard history entries from a file-based database.
  */
 class HistoryDatabase {
 public:
     /**
-     * @brief Construct database with specified file path
-     * @param db_path Path to the database file
+     * @brief Construct a new History Database
+     * @param dbPath Path to the database file
      */
-    explicit HistoryDatabase(const std::string& db_path = "");
+    explicit HistoryDatabase(const std::string& dbPath);
+    ~HistoryDatabase();
+
+    // Non-copyable
+    HistoryDatabase(const HistoryDatabase&) = delete;
+    HistoryDatabase& operator=(const HistoryDatabase&) = delete;
 
     /**
-     * @brief Add new entry to the history
-     * @param content Clipboard content to store
-     * @return ID of the new entry
+     * @brief Add a new entry to the history
+     * @param content The clipboard content to store
+     * @return The ID of the newly created entry
      */
-    int add_entry(const std::string& content);
+    std::size_t addEntry(const std::string& content);
 
     /**
-     * @brief Search entries by keyword
-     * @param query Search query string
+     * @brief Search for entries containing the query string
+     * @param query The search string
+     * @param maxResults Maximum number of results to return (0 for unlimited)
      * @return Vector of matching entries
      */
-    std::vector<HistoryEntry> search(const std::string& query) const;
+    [[nodiscard]] std::vector<ClipboardEntry> search(
+        const std::string& query,
+        std::size_t maxResults = 0
+    ) const;
+
+    /**
+     * @brief Get an entry by its ID
+     * @param id The entry ID
+     * @return The entry if found, std::nullopt otherwise
+     */
+    [[nodiscard]] std::optional<ClipboardEntry> getEntry(std::size_t id) const;
 
     /**
      * @brief Get the most recent entries
      * @param count Number of entries to retrieve
      * @return Vector of recent entries
      */
-    std::vector<HistoryEntry> get_recent(int count) const;
+    [[nodiscard]] std::vector<ClipboardEntry> getRecent(std::size_t count) const;
 
     /**
-     * @brief Get entry by ID
-     * @param id Entry ID
-     * @return Entry if found, nullopt otherwise
+     * @brief Get the total number of entries in the database
+     * @return Entry count
      */
-    std::optional<HistoryEntry> get_by_id(int id) const;
+    [[nodiscard]] std::size_t getEntryCount() const noexcept;
 
     /**
-     * @brief Clear all history
+     * @brief Clear all entries from the database
      */
     void clear();
 
     /**
-     * @brief Get total number of entries
+     * @brief Check if the database is empty
+     * @return true if no entries exist
      */
-    int count() const;
+    [[nodiscard]] bool isEmpty() const noexcept;
+
+    /**
+     * @brief Get the database file path
+     * @return Path to the database file
+     */
+    [[nodiscard]] const std::string& getDatabasePath() const noexcept;
 
 private:
-    std::string db_path_;
-    
-    std::vector<HistoryEntry> load_all() const;
-    void save_entry(const HistoryEntry& entry);
-    std::string get_default_db_path() const;
-    std::string escape_content(const std::string& content) const;
-    std::string unescape_content(const std::string& content) const;
+    void loadFromFile();
+    void saveToFile() const;
+    [[nodiscard]] static std::string getCurrentTimestamp();
+
+    std::string dbPath_;
+    std::vector<ClipboardEntry> entries_;
+    mutable std::mutex mutex_;
+    std::size_t nextId_{1};
 };
 
 } // namespace clipboard_historian
